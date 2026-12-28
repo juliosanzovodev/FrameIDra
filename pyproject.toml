@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frameidra"
+version = "0.1.0"
+description = "Local visual tracking and closed-vocabulary text recognition"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23", "opencv-python-headless>=4.6", "Pillow>=9.2"]
+
+[project.urls]
+Repository = "https://github.com/juliosanzovodev/FrameIDra"
+
+[tool.setuptools.packages.find]
+where = ["src"]
