@@ -126,10 +126,13 @@ def labels():
             else:
                 text(d, 550, 198, result, 47, MINT, BOLD)
             frames.append(frame)
-    save(frames, 'ocr.gif', [80, 80, 90]*24)
+    save(frames, 'labels.gif', [80, 80, 90]*24)
 
 
 if __name__ == '__main__':
-    labels()
     if len(sys.argv) > 1:
         flight(Path(sys.argv[1]))
+    else:
+        OUT = Path('build/synthetic')
+        OUT.mkdir(parents=True, exist_ok=True)
+        labels()

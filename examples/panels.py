@@ -1,6 +1,9 @@
 """Render synthetic panels with real per-frame detections."""
 import math
 from collections import Counter
+from pathlib import Path
+
+import gallery
 
 import cv2 as cv
 import numpy as np
@@ -89,5 +92,7 @@ def render(partial):
 
 
 if __name__ == '__main__':
+    gallery.OUT = Path('build/synthetic')
+    gallery.OUT.mkdir(parents=True, exist_ok=True)
     render(False)
     render(True)

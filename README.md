@@ -12,6 +12,8 @@
 
 ## Prévia do fluxo
 
+Os quatro GIFs usam filmagens reais em **4K UHD (3840 × 2160)**. Para exibição no GitHub, cada animação tem 960 pixels de largura, 12 quadros por segundo e nenhuma faixa de áudio. [Fontes e licenças](#fontes-e-licenças)
+
 ![Rastreamento da ponta do foguete CRS-22 durante a subida, com correlação e detalhe ampliado](docs/tracking.gif)
 
 Na decolagem da missão CRS-22, a caixa inicial marca a ponta do foguete. Nos 60 quadros da demonstração, o `Tracker` compara a região com a referência inicial. O detalhe à direita usa a gravação em 4K. A correlação mede semelhança visual.
@@ -22,7 +24,7 @@ Na decolagem da missão CRS-22, a caixa inicial marca a ponta do foguete. Nos 60
 | --- | --- | --- |
 | Uma região escolhida no primeiro quadro | [`Tracker`](#acompanhe-um-objeto) | Posição e correlação ao longo do vídeo |
 | Um painel que muda de orientação | [`Precisao`](#localize-um-painel-inclinado) | Contorno e recorte orientado quando disponível |
-| Uma etiqueta com valores conhecidos | [`LineReader`](#leia-uma-etiqueta) | A opção mais próxima ou `None` |
+| Uma etiqueta com valores conhecidos | [`LineReader`](#leia-texto-em-vídeo) | A opção mais próxima ou `None` |
 
 ## Execute localmente
 
@@ -68,11 +70,21 @@ finally:
 
 `radius` limita o deslocamento pesquisado em pixels por eixo. `threshold` define a correlação mínima, por padrão 0,65. A caixa mantém dimensões fixas. Mudanças fortes de escala, rotação, oclusão ou objetos visualmente semelhantes podem causar perdas ou trocas de alvo.
 
+### Três alvos em uma cena
+
+![Três bases de turbinas eólicas acompanhadas em Maasvlakte, com a correlação individual de cada região](docs/wind.gif)
+
+Na costa de Maasvlakte, nos Países Baixos, a câmera se move enquanto as pás giram. Cada número indica uma região escolhida manualmente na base de uma torre. Três instâncias independentes de `Tracker` atualizam as posições e as correlações.
+
+### Quando o trem encobre o sinal
+
+![O trem ICE entra na estação de Nuremberg e encobre o sinal que a FrameIDra acompanhava](docs/rail.gif)
+
+A caixa acompanha o sinal ferroviário do outro lado da via. Quando o trem bloqueia a visão e a correlação cai abaixo de 0,80, `update` retorna `None`. A demonstração remove a marcação e o detalhe ampliado.
+
 ## Localize um painel inclinado
 
 O detector procura um topo claro, uma faixa ciano central e uma base azul escura. Ele testa as posições vertical e lateral, estima a inclinação pelo contorno da faixa e gira somente a região candidata. Cada quadro precisa trazer evidência visual nova.
-
-![Painel sintético em rotação com o recorte orientado ao lado](docs/rotation.gif)
 
 <details>
 <summary>Ver exemplo em Python com desenho do contorno</summary>
@@ -104,23 +116,23 @@ finally:
 
 </details>
 
-### Quando o painel sai de cena
-
-![O painel passa pelas bordas, desaparece atrás de uma faixa e volta ao campo de visão](docs/visibility.gif)
-
-| Estado na demo | Saída de `observar` | Geometria |
+| Estado | Saída de `observar` | Geometria |
 | --- | --- | --- |
 | Localizado | Recorte orientado e caixa | Quatro vértices |
 | Parcial | `(None, None)` | Caixa visível em `parcial`. Os vértices estimados podem sair da imagem |
 | Em busca | `(None, None)` | Sem alvo único validado |
 
-As duas animações usam painéis sintéticos. Os estados, contornos e recortes vêm da API em cada quadro. Uma oclusão interna pode ainda deixar um recorte disponível se o padrão permanecer visível. O detector não reconstrói texto escondido. Desfoque, reflexos e desenhos com as mesmas cores podem provocar perdas ou confusões.
+Uma oclusão interna pode ainda deixar um recorte disponível se o padrão permanecer visível. O detector não reconstrói texto escondido. Desfoque, reflexos e desenhos com as mesmas cores podem provocar perdas ou confusões.
 
-## Leia uma etiqueta
+## Leia texto em vídeo
 
-![Leitor reconhece três etiquetas sintéticas e exibe cada resultado ao lado da entrada.](docs/ocr.gif)
+![Contagem regressiva da NASA com os segundos destacados e lidos pela FrameIDra](docs/ocr.gif)
 
-O leitor recebe o recorte de uma linha e compara os traços com modelos renderizados a partir das opções fornecidas. A demonstração usa etiquetas sintéticas na mesma família tipográfica dos modelos. A varredura é ilustrativa e não mede latência.
+O relógio da missão CRS-22 mostra a contagem de **09 a 04 segundos**. O exemplo recorta a área dos segundos, corrige a inclinação dos caracteres e separa os dois dígitos. Cada um passa pelo `LineReader` com as opções de 0 a 9 e limiar de 0,50, ajustado para esse painel. Se a leitura for inconclusiva, o script tenta remover a diagonal do zero riscado. O resultado exibido vem da imagem de cada quadro.
+
+### Teste com uma etiqueta
+
+O exemplo abaixo cria uma linha em memória para você testar o leitor sem baixar o vídeo.
 
 ```python
 from PIL import Image, ImageDraw, ImageFont
@@ -150,32 +162,35 @@ Use fundo uniforme, bom contraste e uma linha sem elementos vizinhos. O leitor r
 
 Imagens são arrays NumPy `uint8` em BGR. `Tracker` e `LineReader` também aceitam tons de cinza. Caixas seguem `(x1, y1, x2, y2)` com limites finais exclusivos. Use uma instância por sequência e tempo monotônico em segundos para `t`. O custo dos leitores cresce com o vocabulário. A correlação não é uma probabilidade calibrada.
 
+## Fontes e licenças
+
+| GIF | Filmagem original no Wikimedia Commons | Crédito e licença |
+| --- | --- | --- |
+| [Lançamento](docs/tracking.gif) e [OCR](docs/ocr.gif) | [SpaceX CRS-22 Isolated Launch Views – 4K](https://commons.wikimedia.org/wiki/File:SpaceX_CRS-22_Isolated_Launch_Views_-_4K.webm) | NASA / Amber Jean Watson, 2021 · domínio público nos EUA |
+| [Turbinas](docs/wind.gif) | [Windturbines Maasvlakte 2 - 4](https://commons.wikimedia.org/wiki/File:Windturbines_Maasvlakte_2_-_4.webm) | Sten van Houwelingen · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [Estação](docs/rail.gif) | [ICE arrival at Nürnberg Hauptbahnhof 105125](https://commons.wikimedia.org/wiki/File:ICE_arrival_at_N%C3%BCrnberg_Hauptbahnhof_105125.webm) | Quahadi · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+Os trechos foram recortados, redimensionados e anotados pela FrameIDra. O vídeo da estação também foi girado. A adaptação `docs/wind.gif` é distribuída sob [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). A NASA não endossa esta biblioteca.
+
 ## Reproduza as demonstrações
 
 <details>
 <summary>Gerar os quatro GIFs com Python e FFmpeg</summary>
 
-Com o pacote instalado, execute os comandos abaixo na raiz do repositório. As animações usam Liberation Sans Regular e Bold e DejaVu Sans Mono. Os painéis e as etiquetas são sintéticos e dispensam o download de vídeos.
+Com a biblioteca instalada, use as fontes Liberation Sans Regular e Bold e DejaVu Sans Mono. Salve os originais 4K da tabela como `launch.webm`, `wind.webm` e `rail.webm` na raiz do repositório. Use pastas de saída vazias.
 
 ```bash
-python examples/panels.py
-python examples/gallery.py
-python -m unittest discover -s tests
-```
-
-**Rastreamento do foguete**
-
-
-O script [examples/gallery.py](examples/gallery.py) usa a biblioteca instalada. Use o FFmpeg para preparar os quadros da decolagem. Salve o [vídeo original no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:SpaceX_CRS-22_Isolated_Launch_Views_-_4K.webm) como `launch.webm`.
-
-```bash
-mkdir -p build/frames build/detail
+mkdir -p build/{frames,detail,clock,wind,rail}
 ffmpeg -ss 148 -i launch.webm -t 5 -an -vf 'fps=12,scale=960:540' -q:v 2 build/frames/%03d.jpg
 ffmpeg -ss 148 -i launch.webm -t 5 -an -vf 'fps=12,crop=640:720:1600:480' -q:v 2 build/detail/%03d.jpg
+ffmpeg -ss 12 -i launch.webm -t 5 -an -vf 'fps=12,crop=1320:600:2360:1360' -q:v 2 build/clock/%03d.jpg
+ffmpeg -i wind.webm -t 3 -an -vf 'fps=12,scale=960:540' -q:v 2 build/wind/%03d.jpg
+ffmpeg -ss 5 -i rail.webm -t 5 -an -vf 'fps=12,transpose=clock,scale=720:1280,crop=720:620:0:250' -q:v 2 build/rail/%03d.jpg
 python examples/gallery.py build/frames
+python examples/footage.py build
 ```
 
-**Crédito do vídeo** · NASA / Amber Jean Watson, *SpaceX CRS-22 Isolated Launch Views – 4K*, 2021. Material identificado como domínio público nos EUA na página da fonte. Trecho sem áudio, recortado, redimensionado e anotado com gráficos da FrameIDra. A NASA não endossa esta biblioteca.
+O [exemplo do lançamento](examples/gallery.py) gera o GIF do foguete. As [outras três cenas](examples/footage.py) incluem as caixas iniciais, os parâmetros do OCR e os critérios usados para ocultar um alvo perdido.
 
 </details>
 
