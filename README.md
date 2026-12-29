@@ -1,12 +1,26 @@
+<div align="center">
+
 # FrameIDra
 
-**Tracking de objetos e OCR de vocabulário fechado em Python.** Acompanhe uma região de vídeo e reconheça linhas de texto entre opções conhecidas. O processamento roda localmente em CPU.
+**Visão computacional local para vídeo e texto**
 
-[Instalação](#instalação) · [Tracking](#tracking) · [OCR](#ocr) · [API](#api) · [Reproduzir as demos](#reproduzir-as-demos)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-67ffe0?style=flat-square&labelColor=0b1523)
+![OpenCV](https://img.shields.io/badge/OpenCV-4.6%2B-9bcaff?style=flat-square&labelColor=0b1523)
+![Versão](https://img.shields.io/badge/versão-0.2.0-ffca72?style=flat-square&labelColor=0b1523)
 
-![FrameIDra acompanha a ponta de um foguete durante a subida, com ampliação da região e correlação por quadro.](docs/tracking.gif)
+[Instalação](#instalação) · [Painéis](#painéis-em-movimento) · [Tracking](#tracking) · [OCR](#ocr) · [API](#api) · [Demos](#reproduzir-as-demos)
 
-*CRS-22 · 5 segundos · 60 quadros.* A caixa inicial é manual. A partir dela, o rastreador calcula a posição em cada quadro a 960 × 540. A janela à direita mostra a região correspondente na fonte 4K. O valor exibido é a correlação visual com a referência inicial.
+![Painel sintético em movimento com os vértices detectados e o recorte calculado pela biblioteca](docs/rotation.gif)
+
+</div>
+
+A FrameIDra acompanha regiões de vídeo, localiza painéis com uma faixa ciano e reconhece linhas curtas de texto entre opções conhecidas. Tudo roda em CPU. Escolha o componente pelo que você já sabe sobre a imagem.
+
+| Objetivo | Comece com | O que fornecer |
+| --- | --- | --- |
+| Encontrar e recortar um painel inclinado | [`Precisao`](#painéis-em-movimento) | Quadros e tempo em segundos |
+| Acompanhar um objeto qualquer | [`Tracker`](#tracking) | Uma caixa inicial |
+| Ler uma etiqueta | [`LineReader`](#ocr) | Uma linha isolada e as opções de texto |
 
 ## Instalação
 
@@ -23,7 +37,51 @@ python -m unittest discover -s tests
 
 No PowerShell, ative o ambiente com `.venv\Scripts\Activate.ps1`. Em Debian ou Ubuntu, a fonte pode ser instalada pelo pacote `fonts-liberation`.
 
+## Painéis em movimento
+
+O detector procura um topo claro, uma faixa ciano central e uma base azul escura. Ele testa as posições vertical e lateral, estima a inclinação pelo contorno da faixa e gira somente a região candidata. Cada quadro precisa trazer evidência visual nova.
+
+```python
+import cv2
+import numpy as np
+from frameidra import Precisao
+
+detector = Precisao()
+video = cv2.VideoCapture("paineis.mp4")
+try:
+    while True:
+        ok, frame = video.read()
+        if not ok:
+            break
+        t = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
+        crop, box = detector.observar(frame, t)
+        if detector.vertices is not None:
+            points = np.rint(detector.vertices).astype(np.int32)
+            cv2.polylines(frame, [points], True, (224, 255, 103), 2)
+        if crop is not None:
+            print(detector.serie, box, crop.shape)
+        elif detector.parcial is not None:
+            print("Painel cortado pela borda", detector.parcial)
+finally:
+    video.release()
+```
+
+![O painel passa pelas bordas, desaparece atrás de uma faixa e volta ao campo de visão](docs/visibility.gif)
+
+| Estado na demo | Saída de `observar` | Geometria |
+| --- | --- | --- |
+| 🟢 `LOCKED` | Recorte orientado e caixa | Quatro vértices |
+| 🟡 `PARTIAL` | `(None, None)` | Caixa visível em `parcial`. Os vértices estimados podem sair da imagem |
+| 🔴 `SEARCH` | `(None, None)` | Sem alvo único validado |
+
+As duas animações usam painéis sintéticos. Os estados, contornos e recortes vêm da API em cada quadro. Uma oclusão interna pode ainda deixar um recorte disponível se o padrão permanecer visível. O detector não reconstrói texto escondido. Desfoque, reflexos e desenhos com as mesmas cores podem provocar perdas ou confusões.
+
 ## Tracking
+
+![FrameIDra acompanha a ponta de um foguete durante a subida, com ampliação da região e correlação por quadro.](docs/tracking.gif)
+
+*CRS-22 · 5 segundos · 60 quadros.* A caixa inicial é manual. A partir dela, o rastreador calcula a posição em cada quadro a 960 × 540. A janela à direita mostra a região correspondente na fonte 4K. O valor exibido é a correlação visual com a referência inicial.
+
 
 Escolha uma região com textura ou contraste. A cada atualização, o rastreador procura a aparência original perto da última posição válida. Se o alvo desaparecer, a última posição permanece como centro da busca.
 
@@ -80,13 +138,23 @@ Use fundo uniforme, bom contraste e uma linha sem elementos vizinhos. O leitor r
 | `Tracker(frame, box).update(frame)` | Imagens de mesmo tamanho | `Match(box, score)` ou `None` |
 | `LineReader(labels).read(crop)` | Linha isolada e duas ou mais opções | Texto ou `None` |
 | `Rastreador().observar(frame, t)` | Painel com faixa ciano central e contraste vertical | Recorte e caixa ou `(None, None)` |
-| `Precisao().observar(frame, t)` | Mesmo layout, com busca lateral adicional | Recorte orientado e caixa |
+| `Precisao().observar(frame, t)` | Painel claro com faixa ciano e base azul | Recorte orientado e caixa ou `(None, None)` |
 | `Leitor(labels, modo="escala")(crop)` | Painel com texto entre 58% e 86% da altura | Melhor hipótese ou `None` |
 | `LeituraRapida(labels)(crop)` | Mesmo painel, com seleção de escalas em baixa resolução | Melhor hipótese ou `None` |
 
 Imagens são arrays NumPy `uint8` em BGR. `Tracker` e `LineReader` também aceitam tons de cinza. Caixas seguem `(x1, y1, x2, y2)` com limites finais exclusivos. Use uma instância por sequência e tempo monotônico em segundos para `t`. O custo dos leitores cresce com o vocabulário. A correlação não é uma probabilidade calibrada.
 
 ## Reproduzir as demos
+
+Com o pacote instalado, execute os comandos abaixo na raiz do repositório. As demos de painéis usam DejaVu Sans e DejaVu Sans Mono e dispensam downloads de vídeos.
+
+```bash
+python examples/panels.py
+python -m unittest discover -s tests
+```
+
+### Foguete e etiquetas
+
 
 O script [examples/gallery.py](examples/gallery.py) usa a biblioteca instalada, FFmpeg para preparar os quadros e as fontes Liberation Sans, DejaVu Sans e DejaVu Sans Mono. Salve o [vídeo original no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:SpaceX_CRS-22_Isolated_Launch_Views_-_4K.webm) como `launch.webm`.
 

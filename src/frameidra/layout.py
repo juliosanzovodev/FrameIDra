@@ -9,16 +9,36 @@ class Rastreador:
         self.ultimo = None
         self.trilha = 0
 
-    def observar(self, frame, tempo):
+    @staticmethod
+    def _mascara(frame):
         h, w = frame.shape[:2]
-        hsv = cv.cvtColor(frame[::2, ::2], cv.COLOR_BGR2HSV)
-        mask = cv.inRange(hsv, (85, 110, 45), (110, 255, 255))
-        candidatos = []
-        for contorno in cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)[0]:
-            x, y, largura, altura = (2*i for i in cv.boundingRect(contorno))
-            if largura < 64 or not .22 < altura/largura < .73:
+        mini = cv.resize(frame[:h-h%2, :w-w%2], (w//2, h//2), interpolation=cv.INTER_NEAREST)
+        hsv = cv.cvtColor(mini, cv.COLOR_BGR2HSV)
+        return cv.inRange(hsv, (85, 110, 45), (110, 255, 255))
+
+    def observar(self, frame, tempo):
+        return self._associar(self._candidatos(frame, self._mascara(frame)), tempo)
+
+    @staticmethod
+    def _faixas(mask):
+        contornos, arvore = cv.findContours(mask, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE)
+        for indice, contorno in enumerate(contornos):
+            # Considera faixas dentro de molduras, mas descarta buracos.
+            if arvore[0, indice, 3] >= 0:
                 continue
-            if cv.contourArea(contorno)*4 < .24*largura*altura:
+            x, y, largura, altura = (2*i for i in cv.boundingRect(contorno))
+            if max(largura, altura) < 64:
+                continue
+            area = cv.contourArea(contorno)*4
+            if area >= .24*largura*altura:
+                yield x, y, largura, altura
+
+    @staticmethod
+    def _candidatos(frame, mask, faixas=None):
+        h, w = frame.shape[:2]
+        candidatos = []
+        for x, y, largura, altura in (Rastreador._faixas(mask) if faixas is None else faixas):
+            if largura < 64 or not .22 < altura/largura < .73:
                 continue
             cx, cy = x+largura//2, y+altura//2
             a, b = round(.56*largura), round(.91*largura)
@@ -32,6 +52,9 @@ class Rastreador:
             if topo < base:
                 rec = cv.rotate(rec, cv.ROTATE_180)
             candidatos.append((rec, (cx-a, cy-b, cx+a, cy+b), cx, cy, largura))
+        return candidatos
+
+    def _associar(self, candidatos, tempo):
         if len(candidatos) != 1:
             self.ultimo = None
             return None, None
